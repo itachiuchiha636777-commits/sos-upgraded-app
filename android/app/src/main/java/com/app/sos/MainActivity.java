@@ -13,7 +13,6 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.BridgeActivity;
-import com.getcapacitor.WebView;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -45,9 +44,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void registerJavaScriptInterface() {
-        WebView webView = getBridge().getWebView();
+        Object webView = getBridge().getWebView();
         if (webView != null) {
-            webView.addJavascriptInterface(androidSOS, "AndroidSOS");
+            try {
+                webView.getClass().getMethod("addJavascriptInterface", Object.class, String.class).invoke(webView, androidSOS, "AndroidSOS");
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
     }
 
