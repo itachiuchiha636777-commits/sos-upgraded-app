@@ -1,85 +1,139 @@
 package com.app.sos;
 
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
-import android.view.KeyEvent;
-import android.webkit.WebView;
-import com.getcapacitor.BridgeActivity;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
 
-/**
- * MainActivity for the Smart Offline SOS APK (Capacitor).
- *
- * Hardware Volume Down key forwarding:
- *   Android normally intercepts VOLUME_DOWN to change media volume.
- *   We override onKeyDown/onKeyUp so that holding the hardware Volume Down
- *   button is forwarded into the WebView as a KeyboardEvent with
- *   key === "VolumeDown" / code === "VolumeDown".
- *
- * The web JS (index.html) already listens for:
- *   window.addEventListener("keydown", ...)  -> starts the 6s hold timer
- *   window.addEventListener("keyup", ...)    -> cancels the hold timer
- * So the same 6-second Volume Down SOS trigger works inside the APK.
- */
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebView;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+
+import java.util.ArrayList;
+import java.util.List;
+
 public class MainActivity extends BridgeActivity {
 
-  @Override
-  public void onCreate(Bundle savedInstanceState) {
-    super.onCreate(savedInstanceState);
-    // Optional: keep screen on during an emergency hold
-    // getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-  }
+    private static final String PREFS_NAME = "sos_prefs";
+    private static final String KEY_CONTACTS = "sos_contacts";
+    private static final int REQUEST_CODE_PERMISSIONS = 1001;
 
-  /* ----------------------------------------------------------------
-   *  KEYCODE_VOLUME_DOWN -> WebView "VolumeDown" KeyboardEvent
-   * ---------------------------------------------------------------- */
+    private static final String[] REQUIRED_PERMISSIONS = {
+            android.Manifest.permission.SEND_SMS,
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+            android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
+    };
 
-  @Override
-  public boolean onKeyDown(int keyCode, KeyEvent event) {
-    if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-      dispatchVolumeKeyToWebView("keydown");
-      return true; // consumed: do not change system volume
+    private AndroidSOS androidSOS;
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        androidSOS = new AndroidSOS(this);
+        registerJavaScriptInterface();
+        requestPermissionsIfNeeded();
     }
-    return super.onKeyDown(keyCode, event);
-  }
 
-  @Override
-  public boolean onKeyUp(int keyCode, KeyEvent event) {
-    if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-      dispatchVolumeKeyToWebView("keyup");
-      return true; // consumed
+    private void registerJavaScriptInterface() {
+        WebView webView = getBridge().getWebView();
+        if (webView != null) {
+            webView.addJavascriptInterface(androidSOS, "AndroidSOS");
+        }
     }
-    return super.onKeyUp(keyCode, event);
-  }
 
-  /**
-   * Inject a synthetic KeyboardEvent into the WebView so the web JS sees
-   * key === "VolumeDown" (matching isVolumeDownKey() in index.html).
-   */
-  private void dispatchVolumeKeyToWebView(String type) {
-    final WebView webView = getBridge().getWebView();
-    if (webView == null) {
-      return;
+    private void requestPermissionsIfNeeded() {
+        List<String> missing = new ArrayList<>();
+        for (String perm : REQUIRED_PERMISSIONS) {
+            if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(perm);
+            }
+        }
+        if (!missing.isEmpty()) {
+            ActivityCompat.requestPermissions(
+                    this,
+                    missing.toArray(new String[0]),
+                    REQUEST_CODE_PERMISSIONS);
+        }
     }
-    // Run on the WebView thread so evaluateJavascript is safe.
-    webView.post(new Runnable() {
-      @Override
-      public void run() {
-        String js =
-            "(function() {\n" +
-            "  try {\n" +
-            "    var e = new KeyboardEvent('" + type + "', {\n" +
-            "      key: 'VolumeDown',\n" +
-            "      code: 'VolumeDown',\n" +
-            "      keyCode: 25,\n" +
-            "      which: 25,\n" +
-            "      bubbles: true,\n" +
-            "      cancelable: true\n" +
-            "    });\n" +
-            "    document.dispatchEvent(e);\n" +
-            "    window.dispatchEvent(e);\n" +
-            "  } catch (err) { console.log('Volume key forward error: ' + err); }\n" +
-            "})();";
-        webView.evaluateJavascript(js, null);
-      }
-    });
-  }
+
+    /**
+     * JavaScriptInterface exposed to the WebView as window.AndroidSOS.
+     * Allows saving emergency contacts to SharedPreferences and opening
+     * Android Accessibility Settings so the user can enable
+     * VolumeKeyAccessibilityService.
+     */
+    public class AndroidSOS {
+        private final Context context;
+
+        public AndroidSOS(Context context) {
+            this.context = context;
+        }
+
+        @JavascriptInterface
+        public void saveContacts(String jsonArray) {
+            try {
+                SharedPreferences prefs =
+                        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                SharedPreferences.Editor editor = prefs.edit();
+                editor.putString(KEY_CONTACTS, jsonArray);
+                editor.apply();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+
+        @JavascriptInterface
+        public void openAccessibilitySettings() {
+            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            context.startActivity(intent);
+        }
+
+        @JavascriptInterface
+        public String getSavedContacts() {
+            try {
+                SharedPreferences prefs =
+                        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+                return prefs.getString(KEY_CONTACTS, "[]");
+            } catch (Exception e) {
+                e.printStackTrace();
+                return "[]";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean isAccessibilityServiceEnabled() {
+            try {
+                int enabled =
+                        android.provider.Settings.Secure.getInt(
+                                context.getContentResolver(),
+                                android.provider.Settings.Secure.ACCESSIBILITY_ENABLED,
+                                0);
+                if (enabled == 1) {
+                    String services =
+                            android.provider.Settings.Secure.getString(
+                                    context.getContentResolver(),
+                                    android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+                    if (services != null
+                            && services.contains(
+                                    "com.app.sos/.VolumeKeyAccessibilityService")) {
+                        return true;
+                    }
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+            return false;
+        }
+    }
 }

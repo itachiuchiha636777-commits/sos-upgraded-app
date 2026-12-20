@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Smart Offline SOS</string>
+    <string name="title_activity_main">Smart Offline SOS</string>
+    <string name="sos_accessibility_service_description">SOS Volume Key Accessibility Service</string>
+</resources>
