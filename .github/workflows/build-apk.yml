@@ -1,0 +1,64 @@
+name: Build SOS Upgraded APK
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Capacitor dependencies
+        run: npm install @capacitor/core @capacitor/cli @capacitor/android
+
+      - name: Prepare Capacitor web assets (www/)
+        run: |
+          rm -rf www
+          mkdir -p www
+          cp index.html style.css script.js www/
+          cp -r assets www/assets
+
+      - name: Initialize Capacitor Android platform
+        run: |
+          if [ ! -f android/gradlew ]; then
+            echo "Android Gradle wrapper not found. Generating Android platform..."
+            mkdir -p .sos-backup
+            [ -f android/app/src/main/java/com/app/sos/MainActivity.java ] && cp android/app/src/main/java/com/app/sos/MainActivity.java .sos-backup/MainActivity.java || true
+            rm -rf android
+            npx cap add android
+            mkdir -p android/app/src/main/java/com/app/sos
+            [ -f .sos-backup/MainActivity.java ] && cp .sos-backup/MainActivity.java android/app/src/main/java/com/app/sos/MainActivity.java || true
+            rm -rf .sos-backup
+          fi
+
+      - name: Sync Capacitor Android
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        run: |
+          cd android
+          ./gradlew assembleDebug
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sos-upgraded-app-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

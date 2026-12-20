@@ -1,0 +1,129 @@
+* {
+  box-sizing: border-box;
+  font-family: sans-serif;
+}
+body {
+  /* Background me image lagayi hai aur uske upar ek dark overlay (shade) diya hai taaki white text saaf dikhe*/
+  background: linear-gradient(rgba(18, 0, 0, 0.4), rgba(18, 0, 0, 0.4)),
+    url("assets/bg.png") center/cover no-repeat fixed;
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  color: #fff;
+  text-align: center;
+  padding: 15px;
+  margin: 0;
+  min-height: 100vh;
+}
+
+h2 {
+  color: #ff4d4d;
+  margin-bottom: 5px;
+}
+.sub {
+  font-size: 13px;
+  color: #ffcccc;
+  margin-bottom: 15px;
+}
+.sos-btn {
+  background: radial-gradient(circle, #ff1a1a, #990000);
+  color: white;
+  border: 5px solid #ff9999;
+  width: 170px;
+  height: 170px;
+  font-size: 28px;
+  font-weight: bold;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 35px #ff0000;
+  margin: 15px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sos-btn:active {
+  transform: scale(0.95);
+}
+.box {
+  /* background: rgba(38, 8, 8, 0.75);*/
+  background-color: transparent;
+  padding: 15px;
+  border-radius: 12px;
+  margin: 15px auto;
+  max-width: 420px;
+  text-align: left;
+  border: 1px solid rgba(255, 77, 77, 0.3);
+}
+input {
+  width: 100%;
+  padding: 11px;
+  margin: 6px 0;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(0, 0, 0, 0.1);
+  color: #fff;
+  font-size: 15px;
+  font-weight: bold;
+}
+input::placeholder {
+  color: #ffffff;
+  opacity: 0.8; /* Halka sa transparent taaki real text se alag dikhe */
+  font-weight: normal;
+}
+
+.save-btn {
+  background: #009933;
+  color: white;
+  border: none;
+  padding: 12px;
+  border-radius: 6px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: bold;
+  margin-top: 8px;
+  cursor: pointer;
+}
+.log-item {
+  background: #1a0404;
+  padding: 8px;
+  border-radius: 6px;
+  margin-top: 8px;
+  font-size: 13px;
+  border-left: 3px solid #ff3333;
+}
+a {
+  color: #66b3ff;
+}
+
+/* ---------- नया: वॉल्यूम-डाउन 6 सेकंड होल्ड इंडिकेटर ---------- */
+.hold-wrap {
+  margin: 12px auto 0;
+  text-align: center;
+}
+.hold-hint {
+  font-size: 13px;
+  color: #ffaaaa;
+  margin-bottom: 6px;
+  font-weight: bold;
+}
+.hold-ring {
+  width: 56px;
+  height: 56px;
+  border: 4px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #ff3333;
+  border-radius: 50%;
+  margin: 0 auto 6px;
+  display: none;
+  animation: holdSpin 1s linear infinite;
+}
+.hold-pct {
+  font-size: 11px;
+  color: #ff9999;
+  display: none;
+}
+@keyframes holdSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

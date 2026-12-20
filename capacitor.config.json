@@ -1,7 +1,7 @@
 {
   "appId": "com.app.sos",
   "appName": "Smart Offline SOS",
-  "webDir": ".",
+  "webDir": "www",
   "server": {
     "url": "http://localhost:3000",
     "cleartext": true

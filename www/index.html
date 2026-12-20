@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="hi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>🆘 Smart Offline SOS Hub (Upgraded)</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <h2>🆘 SMART OFFLINE SOS (UPGRADED)</h2>
+    <div class="sub">बिना इंटरनेट काम करने वाला इमरजेंसी सुरक्षा ऐप</div>
+
+    <button class="sos-btn" onclick="triggerSOS()">SOS<br />दबाएं</button>
+
+    <!-- नया: वॉल्यूम डाउन दबाकर रखें 6 सेकंड → SOS -->
+    <div class="hold-wrap">
+      <div class="hold-hint" id="holdHint">⏱ वॉल्यूम डाउन दबाकर रखें 6 सेकंड → SOS अलर्ट</div>
+      <div class="hold-ring" id="holdRing"></div>
+      <div class="hold-pct" id="holdPct">0%</div>
+    </div>
+
+    <div id="status" class="box">स्टेटस: तैयार (Ready)</div>
+
+    <div class="box">
+      <h3 style="margin-top: 0">📞 इमरजेंसी नंबर (1 जरूरी, 2 वैकल्पिक)</h3>
+      <input type="tel" id="p1" placeholder="1. जरूरी नंबर (Required)*" />
+      <input type="tel" id="p2" placeholder="2. दूसरा नंबर (Optional)" />
+      <input type="tel" id="p3" placeholder="3. तीसरा नंबर (Optional)" />
+      <input
+        type="password"
+        id="pin"
+        placeholder="सुरक्षा PIN (पहली बार सेट करें, डिफ़ॉल्ट: 1234)"
+      />
+      <button class="save-btn" onclick="saveContacts()">
+        नंबर सेव / अपडेट करें
+      </button>
+      <p style="text-align: center; margin-top: 10px; font-size: 14px">
+        <a
+          href="#"
+          onclick="resetPin(); return false;"
+          style="color: #ff4d4d; text-decoration: none"
+          >🔑 PIN भूल गए? यहाँ क्लिक करें</a
+        >
+      </p>
+    </div>
+
+    <div class="box">
+      <h3 style="margin-top: 0">
+        📋 पिछले SOS अलर्ट
+        <button
+          onclick="localStorage.removeItem('sos_offline_db');location.reload();"
+          style="
+            float: right;
+            background: #900;
+            color: #fff;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+          "
+        >
+          🗑️ डिलीट
+        </button>
+      </h3>
+
+      <div id="history">कोई पुराना अलर्ट नहीं है।</div>
+    </div>
+
+    <script src="script.js"></script>
+  </body>
+</html>
