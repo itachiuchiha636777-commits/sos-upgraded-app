@@ -49,14 +49,17 @@ jobs:
             [ -f android/app/src/main/java/com/app/sos/VolumeKeyAccessibilityService.java ] && cp android/app/src/main/java/com/app/sos/VolumeKeyAccessibilityService.java .sos-backup/VolumeKeyAccessibilityService.java || true
             [ -f android/app/src/main/AndroidManifest.xml ] && cp android/app/src/main/AndroidManifest.xml .sos-backup/AndroidManifest.xml || true
             [ -f android/app/src/main/res/xml/volume_key_accessibility.xml ] && cp android/app/src/main/res/xml/volume_key_accessibility.xml .sos-backup/volume_key_accessibility.xml || true
+            [ -f android/app/src/main/res/values/strings.xml ] && cp android/app/src/main/res/values/strings.xml .sos-backup/strings.xml || true
             rm -rf android
             npx cap add android
             mkdir -p android/app/src/main/java/com/app/sos
             mkdir -p android/app/src/main/res/xml
+            mkdir -p android/app/src/main/res/values
             [ -f .sos-backup/MainActivity.java ] && cp .sos-backup/MainActivity.java android/app/src/main/java/com/app/sos/MainActivity.java || true
             [ -f .sos-backup/VolumeKeyAccessibilityService.java ] && cp .sos-backup/VolumeKeyAccessibilityService.java android/app/src/main/java/com/app/sos/VolumeKeyAccessibilityService.java || true
             [ -f .sos-backup/AndroidManifest.xml ] && cp .sos-backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml || true
             [ -f .sos-backup/volume_key_accessibility.xml ] && cp .sos-backup/volume_key_accessibility.xml android/app/src/main/res/xml/volume_key_accessibility.xml || true
+            [ -f .sos-backup/strings.xml ] && cp .sos-backup/strings.xml android/app/src/main/res/values/strings.xml || true
             rm -rf .sos-backup
           fi
 
