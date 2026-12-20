@@ -1,0 +1,16 @@
+{
+  "name": "offline-sos-hub",
+  "version": "1.0.0",
+  "description": "Zero-Dependency Pure Node.js Offline & Online SOS Emergency Hub",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "android": "npx cap open android",
+    "sync": "npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.x",
+    "@capacitor/cli": "^6.x",
+    "@capacitor/core": "^6.x"
+  }
+}
