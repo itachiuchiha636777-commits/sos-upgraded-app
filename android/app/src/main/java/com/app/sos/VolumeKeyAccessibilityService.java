@@ -22,6 +22,14 @@ import org.json.JSONArray;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Crash-proof Volume Key Accessibility Service.
+ *
+ * Every single system call (onServiceConnected, onKeyEvent, LocationManager,
+ * Vibrator, SmsManager, WakeLock, ...) is wrapped in try-catch (Throwable) so
+ * no exception can ever crash the process or force Android to disable the
+ * service.
+ */
 public class VolumeKeyAccessibilityService extends AccessibilityService {
 
     private static final String PREFS_NAME = "sos_prefs";
@@ -30,108 +38,205 @@ public class VolumeKeyAccessibilityService extends AccessibilityService {
     private static final long WAKE_LOCK_MAX_MS = 15000;
     private static final long MAX_CACHE_AGE_MS = 15000;
     private static final long GPS_TIMEOUT_MS = 10000;
+    private static final String FALLBACK_LOCATION_URL =
+            "https://www.google.com/maps?q=26.2389,73.0243";
 
     private PowerManager.WakeLock wakeLock;
     private Handler holdHandler;
     private Runnable holdRunnable;
     private LocationManager locationManager;
     private Vibrator vibrator;
-    private boolean gpsFixReceived = false;
+    private volatile boolean gpsFixReceived = false;
 
     @Override
     protected void onServiceConnected() {
-        super.onServiceConnected();
-        holdHandler = new Handler(Looper.getMainLooper());
-        locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
-        vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+        try {
+            super.onServiceConnected();
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+        try {
+            holdHandler = new Handler(Looper.getMainLooper());
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
+        try {
+            locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+        } catch (Throwable t) {
+            t.printStackTrace();
+            locationManager = null;
+        }
+        try {
+            vibrator = (Vibrator) getSystemService(VIBRATOR_SERVICE);
+        } catch (Throwable t) {
+            t.printStackTrace();
+            vibrator = null;
+        }
     }
 
     @Override
     public boolean onKeyEvent(KeyEvent event) {
-        if (event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN) {
+        try {
+            if (event == null || event.getKeyCode() != KeyEvent.KEYCODE_VOLUME_DOWN) {
+                return false;
+            }
+
+            int action = event.getAction();
+            int repeatCount = event.getRepeatCount();
+
+            if (action == KeyEvent.ACTION_DOWN && repeatCount == 0) {
+                acquireWakeLock();
+                startHoldTimer();
+                return true;
+            } else if (action == KeyEvent.ACTION_UP) {
+                cancelHoldTimer();
+                releaseWakeLock();
+                return true;
+            }
+
+            return true;
+        } catch (Throwable t) {
+            // Never let a key-event failure crash the service; let the
+            // system handle the key normally instead.
+            t.printStackTrace();
             return false;
         }
-
-        int action = event.getAction();
-        int repeatCount = event.getRepeatCount();
-
-        if (action == KeyEvent.ACTION_DOWN && repeatCount == 0) {
-            acquireWakeLock();
-            startHoldTimer();
-            return true;
-        } else if (action == KeyEvent.ACTION_UP) {
-            cancelHoldTimer();
-            releaseWakeLock();
-            return true;
-        }
-
-        return true;
     }
 
     private void acquireWakeLock() {
-        releaseWakeLock();
-        PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
-        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SOSVolumeKey:WakeLock");
-        wakeLock.acquire(WAKE_LOCK_MAX_MS);
+        try {
+            releaseWakeLock();
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm == null) {
+                return;
+            }
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SOSVolumeKey:WakeLock");
+            if (wakeLock != null && !wakeLock.isHeld()) {
+                wakeLock.acquire(WAKE_LOCK_MAX_MS);
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
+            wakeLock = null;
+        }
     }
 
     private void releaseWakeLock() {
-        if (wakeLock != null && wakeLock.isHeld()) {
-            wakeLock.release();
+        try {
+            if (wakeLock != null && wakeLock.isHeld()) {
+                wakeLock.release();
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
+        } finally {
+            wakeLock = null;
         }
-        wakeLock = null;
     }
 
     private void startHoldTimer() {
-        cancelHoldTimer();
-        holdRunnable = new Runnable() {
-            @Override
-            public void run() {
-                triggerSOS();
+        try {
+            cancelHoldTimer();
+            if (holdHandler == null) {
+                holdHandler = new Handler(Looper.getMainLooper());
             }
-        };
-        holdHandler.postDelayed(holdRunnable, HOLD_MS);
+            holdRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        triggerSOS();
+                    } catch (Throwable t) {
+                        t.printStackTrace();
+                    }
+                }
+            };
+            holdHandler.postDelayed(holdRunnable, HOLD_MS);
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
     }
 
     private void cancelHoldTimer() {
-        if (holdHandler != null && holdRunnable != null) {
-            holdHandler.removeCallbacks(holdRunnable);
+        try {
+            if (holdHandler != null && holdRunnable != null) {
+                holdHandler.removeCallbacks(holdRunnable);
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
+        } finally {
             holdRunnable = null;
         }
     }
 
     private void triggerSOS() {
-        if (vibrator != null) {
-            vibrator.vibrate(200);
+        try {
+            safeVibrate(200);
+        } catch (Throwable t) {
+            t.printStackTrace();
         }
 
-        getGpsFix(new GpsCallback() {
-            @Override
-            public void onLocation(String locationUrl) {
-                sendSmsToContacts(locationUrl);
-                releaseWakeLock();
-                gpsFixReceived = false;
-            }
+        try {
+            getGpsFix(new GpsCallback() {
+                @Override
+                public void onLocation(String locationUrl) {
+                    try {
+                        sendSmsToContacts(locationUrl);
+                    } catch (Throwable t) {
+                        t.printStackTrace();
+                    } finally {
+                        releaseWakeLock();
+                        gpsFixReceived = false;
+                    }
+                }
 
-            @Override
-            public void onFailure() {
-                sendSmsToContacts("https://www.google.com/maps?q=26.2389,73.0243");
-                releaseWakeLock();
-                gpsFixReceived = false;
+                @Override
+                public void onFailure() {
+                    try {
+                        sendSmsToContacts(FALLBACK_LOCATION_URL);
+                    } catch (Throwable t) {
+                        t.printStackTrace();
+                    } finally {
+                        releaseWakeLock();
+                        gpsFixReceived = false;
+                    }
+                }
+            });
+        } catch (Throwable t) {
+            t.printStackTrace();
+            // Absolute fallback: still try to send an SMS with the default
+            // location so the SOS never silently fails.
+            try {
+                sendSmsToContacts(FALLBACK_LOCATION_URL);
+            } catch (Throwable ignored) {
             }
-        });
+            releaseWakeLock();
+        }
+    }
+
+    private void safeVibrate(long millis) {
+        try {
+            if (vibrator != null && vibrator.hasVibrator()) {
+                vibrator.vibrate(millis);
+            }
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
     }
 
     private void getGpsFix(final GpsCallback callback) {
-        gpsFixReceived = false;
+        try {
+            gpsFixReceived = false;
 
-        if (locationManager == null) {
-            callback.onFailure();
-            return;
-        }
+            if (locationManager == null) {
+                callback.onFailure();
+                return;
+            }
 
-        if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            Location lastKnown = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+            if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+                callback.onFailure();
+                return;
+            }
+
+            Location lastKnown =
+                    locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
             if (lastKnown != null
                     && (System.currentTimeMillis() - lastKnown.getTime()) <= MAX_CACHE_AGE_MS) {
                 callback.onLocation("https://www.google.com/maps?q="
@@ -142,14 +247,18 @@ public class VolumeKeyAccessibilityService extends AccessibilityService {
             final LocationListener gpsListener = new LocationListener() {
                 @Override
                 public void onLocationChanged(Location location) {
-                    if (!gpsFixReceived) {
-                        gpsFixReceived = true;
-                        try {
-                            locationManager.removeUpdates(this);
-                        } catch (Exception ignored) {
+                    try {
+                        if (!gpsFixReceived && location != null) {
+                            gpsFixReceived = true;
+                            try {
+                                locationManager.removeUpdates(this);
+                            } catch (Throwable ignored) {
+                            }
+                            callback.onLocation("https://www.google.com/maps?q="
+                                    + location.getLatitude() + "," + location.getLongitude());
                         }
-                        callback.onLocation("https://www.google.com/maps?q="
-                                + location.getLatitude() + "," + location.getLongitude());
+                    } catch (Throwable t) {
+                        t.printStackTrace();
                     }
                 }
 
@@ -169,31 +278,50 @@ public class VolumeKeyAccessibilityService extends AccessibilityService {
             try {
                 locationManager.requestLocationUpdates(
                         LocationManager.GPS_PROVIDER, 1000, 0, gpsListener, Looper.getMainLooper());
+            } catch (Throwable t) {
+                t.printStackTrace();
+                callback.onFailure();
+                return;
+            }
+
+            if (holdHandler != null) {
                 holdHandler.postDelayed(new Runnable() {
                     @Override
                     public void run() {
-                        if (!gpsFixReceived) {
-                            try {
-                                locationManager.removeUpdates(gpsListener);
-                            } catch (Exception ignored) {
+                        try {
+                            if (!gpsFixReceived) {
+                                try {
+                                    locationManager.removeUpdates(gpsListener);
+                                } catch (Throwable ignored) {
+                                }
+                                callback.onFailure();
                             }
-                            callback.onFailure();
+                        } catch (Throwable t) {
+                            t.printStackTrace();
                         }
                     }
                 }, GPS_TIMEOUT_MS);
-            } catch (SecurityException e) {
+            } else {
+                // No handler available: fall back after a plain delayed check.
                 callback.onFailure();
             }
-        } else {
-            callback.onFailure();
+        } catch (Throwable t) {
+            t.printStackTrace();
+            try {
+                callback.onFailure();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     private void sendSmsToContacts(String locationUrl) {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String contactsJson = prefs.getString(KEY_CONTACTS, "[]");
-
         try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String contactsJson = prefs.getString(KEY_CONTACTS, "[]");
+            if (contactsJson == null) {
+                contactsJson = "[]";
+            }
+
             JSONArray contacts = new JSONArray(contactsJson);
             String smsBody = "SOS HELP ME! Loc: " + locationUrl;
 
@@ -203,14 +331,17 @@ public class VolumeKeyAccessibilityService extends AccessibilityService {
             } else {
                 smsManager = SmsManager.getDefault();
             }
+            if (smsManager == null) {
+                return;
+            }
 
             List<String> numbers = new ArrayList<>();
             for (int i = 0; i < contacts.length(); i++) {
                 Object val = contacts.get(i);
                 if (val instanceof String) {
-                    String number = (String) val;
-                    if (number != null && !number.trim().isEmpty()) {
-                        numbers.add(number.trim());
+                    String number = ((String) val).trim();
+                    if (!number.isEmpty()) {
+                        numbers.add(number);
                     }
                 }
             }
@@ -223,14 +354,15 @@ public class VolumeKeyAccessibilityService extends AccessibilityService {
             int flags = PendingIntent.FLAG_IMMUTABLE;
             try {
                 flags = (int) PendingIntent.class.getField("FLAG_IMMUTABLE").get(null);
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
                 flags = 0;
             }
             PendingIntent sentPI = PendingIntent.getBroadcast(
                     this, 0, new Intent("SOS_SENT"), flags);
             smsManager.sendTextMessage(allNumbers, null, smsBody, sentPI, null);
-        } catch (Exception e) {
-            e.printStackTrace();
+        } catch (Throwable t) {
+            // SMS failure must never crash the accessibility service.
+            t.printStackTrace();
         }
     }
 
@@ -242,15 +374,28 @@ public class VolumeKeyAccessibilityService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
-        super.onDestroy();
-        cancelHoldTimer();
-        releaseWakeLock();
+        try {
+            cancelHoldTimer();
+            releaseWakeLock();
+        } catch (Throwable t) {
+            t.printStackTrace();
+        } finally {
+            try {
+                super.onDestroy();
+            } catch (Throwable t) {
+                t.printStackTrace();
+            }
+        }
     }
 
     @Override
     public void onInterrupt() {
-        cancelHoldTimer();
-        releaseWakeLock();
+        try {
+            cancelHoldTimer();
+            releaseWakeLock();
+        } catch (Throwable t) {
+            t.printStackTrace();
+        }
     }
 
     @Override
