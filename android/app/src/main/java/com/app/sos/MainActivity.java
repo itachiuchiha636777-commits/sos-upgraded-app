@@ -8,6 +8,7 @@ import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -15,7 +16,6 @@ import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 import org.json.JSONArray;
-import org.json.JSONException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,48 +24,80 @@ public class MainActivity extends BridgeActivity {
 
     private static final String PREFS_NAME = "sos_prefs";
     private static final String KEY_CONTACTS = "sos_contacts";
-    private static final int REQUEST_CODE_PERMISSIONS = 1001;
-
-    private static final String[] REQUIRED_PERMISSIONS = {
-            android.Manifest.permission.SEND_SMS,
-            android.Manifest.permission.ACCESS_FINE_LOCATION,
-            android.Manifest.permission.ACCESS_COARSE_LOCATION,
-            android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
-    };
+    private static final int REQUEST_CODE_PERMISSIONS_STEP1 = 1001;
+    private static final int REQUEST_CODE_PERMISSIONS_STEP2 = 1002;
 
     private AndroidSOS androidSOS;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // super.onCreate() MUST be called first before accessing this.bridge or getWebView()
         super.onCreate(savedInstanceState);
         androidSOS = new AndroidSOS(this);
         registerJavaScriptInterface();
-        requestPermissionsIfNeeded();
+        requestPermissionsStep1();
     }
 
     private void registerJavaScriptInterface() {
-        Object webView = getBridge().getWebView();
-        if (webView != null) {
-            try {
-                webView.getClass().getMethod("addJavascriptInterface", Object.class, String.class).invoke(webView, androidSOS, "AndroidSOS");
-            } catch (Exception e) {
-                e.printStackTrace();
+        try {
+            // Capacitor 6 returns android.webkit.WebView directly from getBridge().getWebView()
+            WebView webView = getBridge().getWebView();
+            if (webView != null) {
+                webView.addJavascriptInterface(androidSOS, "AndroidSOS");
             }
+        } catch (Exception e) {
+            e.printStackTrace();
         }
     }
 
-    private void requestPermissionsIfNeeded() {
-        List<String> missing = new ArrayList<>();
-        for (String perm : REQUIRED_PERMISSIONS) {
-            if (ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED) {
-                missing.add(perm);
+    private void requestPermissionsStep1() {
+        try {
+            List<String> missing = new ArrayList<>();
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(android.Manifest.permission.SEND_SMS);
             }
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(android.Manifest.permission.ACCESS_FINE_LOCATION);
+            }
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                missing.add(android.Manifest.permission.ACCESS_COARSE_LOCATION);
+            }
+            if (!missing.isEmpty()) {
+                ActivityCompat.requestPermissions(
+                        this,
+                        missing.toArray(new String[0]),
+                        REQUEST_CODE_PERMISSIONS_STEP1);
+            } else {
+                requestPermissionsStep2();
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            requestPermissionsStep2();
         }
-        if (!missing.isEmpty()) {
-            ActivityCompat.requestPermissions(
-                    this,
-                    missing.toArray(new String[0]),
-                    REQUEST_CODE_PERMISSIONS);
+    }
+
+    private void requestPermissionsStep2() {
+        try {
+            // Only request ACCESS_BACKGROUND_LOCATION if ACCESS_FINE_LOCATION is already granted
+            // (required on Android 11+)
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(
+                            this,
+                            new String[]{android.Manifest.permission.ACCESS_BACKGROUND_LOCATION},
+                            REQUEST_CODE_PERMISSIONS_STEP2);
+                }
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_CODE_PERMISSIONS_STEP1) {
+            requestPermissionsStep2();
         }
     }
 
@@ -97,9 +129,13 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void openAccessibilitySettings() {
-            Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
+            try {
+                Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(intent);
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
         }
 
         @JavascriptInterface
